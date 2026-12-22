@@ -644,6 +644,8 @@ public class AjpProcessor extends AbstractProcessor {
 
         // Request more data immediately
         if (!waitingForBodyMessage) {
+            // Make sure the non-blocking write buffer is empty before sending the get body chunk message.
+            socketWrapper.flush(true);
             socketWrapper.write(true, getBodyMessageArray, 0, getBodyMessageArray.length);
             socketWrapper.flush(true);
             waitingForBodyMessage = true;
@@ -1039,11 +1041,13 @@ public class AjpProcessor extends AbstractProcessor {
         // non-blocking writes.
         // TODO Validate the assertion above
         if (!responseFinished) {
+            // Make sure the non-blocking write buffer is empty before sending the flush message.
+            socketWrapper.flush(true);
             if (protocol.getAjpFlush()) {
                 // Send the flush message
                 socketWrapper.write(true, flushMessageArray, 0, flushMessageArray.length);
+                socketWrapper.flush(true);
             }
-            socketWrapper.flush(true);
         }
     }
 
@@ -1059,15 +1063,19 @@ public class AjpProcessor extends AbstractProcessor {
 
         responseFinished = true;
 
-        // Swallow the unread body packet if present
-        if (waitingForBodyMessage || first && request.getContentLengthLong() > 0) {
-            refillReadBuffer(true);
-        }
+        // Make sure the non-blocking write buffer is empty before sending the end message.
+        socketWrapper.flush(true);
 
-        // Add the end message
         if (getErrorState().isError()) {
+            // Write the end and close message
             socketWrapper.write(true, endAndCloseMessageArray, 0, endAndCloseMessageArray.length);
         } else {
+            // Swallow the unread body packet if present
+            if (waitingForBodyMessage || first && request.getContentLengthLong() > 0) {
+                refillReadBuffer(true);
+            }
+
+            // Write the end message
             socketWrapper.write(true, endMessageArray, 0, endMessageArray.length);
         }
         socketWrapper.flush(true);
